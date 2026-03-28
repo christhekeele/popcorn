@@ -2,6 +2,7 @@ defmodule Popcorn.Config do
   @moduledoc false
   @defaults %{
     extra_apps: [],
+    app: nil,
     out_dir: nil,
     add_tracing: false,
     runtime: [

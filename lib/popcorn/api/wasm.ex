@@ -328,6 +328,7 @@ defmodule Popcorn.Wasm do
         const iframeWindow = globalThis.window;
         const window = globalThis.window.parent;
         const document = globalThis.window.parent.document;
+        console.log("Wrapped function:", js_function)
         return (#{js_function})({
           wasm: Module,
           args: Module.deserialize(JSON.stringify(#{serialized_args})),

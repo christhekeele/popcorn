@@ -41,7 +41,7 @@ defmodule Popcorn.Build do
   with all additional BEAMs
   """
   def build() do
-    Logger.info("Bundling started")
+    Logger.info("Building started")
     start_time = DateTime.utc_now()
     original_formatter = BuildLogFormatter.enable()
 
@@ -77,7 +77,7 @@ defmodule Popcorn.Build do
     BuildLogFormatter.disable(original_formatter)
     end_time = DateTime.utc_now()
     duration = DateTime.diff(end_time, start_time, :microsecond)
-    Logger.info("Bundling finished (took #{to_human_duration(duration)})")
+    Logger.info("Building finished (took #{to_human_duration(duration)})")
     :ok
   end
 

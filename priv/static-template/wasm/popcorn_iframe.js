@@ -195,6 +195,7 @@ function ensureResultKeyList(result) {
 }
 
 function send(type, data) {
+  console.log(`Sending message ${type}`)
   window.parent.postMessage({ type, value: data });
 }
 

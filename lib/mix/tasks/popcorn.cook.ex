@@ -18,8 +18,8 @@ defmodule Mix.Tasks.Popcorn.Cook do
   @impl true
   def run(args) do
     parser_config = [
-      strict: [out_dir: :string, target: :string],
-      aliases: [d: :out_dir]
+      strict: [out_dir: :string, target: :string, app: :string],
+      aliases: [d: :out_dir, a: :app]
     ]
 
     {options, _rest} = OptionParser.parse!(args, parser_config)

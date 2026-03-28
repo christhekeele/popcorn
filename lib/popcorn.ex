@@ -3,6 +3,8 @@ defmodule Popcorn do
   Popcorn is a tool for running Elixir in the browser.
   """
 
+  require Logger
+
   alias Popcorn.Build
   alias Popcorn.Utils.FetchArtifacts
 
@@ -21,8 +23,9 @@ defmodule Popcorn do
 
   Options:
   - `out_dir` - The directory to write artifacts to. Required, unless provided via `config.exs`.
-  - `start_module` - Optional; a module with `start/0` function that will be called after applications start.
-  - `target` - `wasm` (default) or `unix`. If `unix` is chosed, you need to build the runtime
+  - `app` - The otp app to build. Defaults to the current mix project.
+  - `start_module` - Optional; a module with `start/0` function that will be called after application start.
+  - `target` - `wasm` (default) or `unix`. If `unix` is chosen, you need to build the runtime
   first with `mix popcorn.build_runtime --target unix`
   - `extra_beams` - Compiled BEAMs that should be included in the generated bundle.
 
@@ -30,13 +33,14 @@ defmodule Popcorn do
   """
   @spec cook([
           {:out_dir, String.t()}
+          | {:app, atom}
           | {:start_module, module}
           | {:target, :wasm | :unix}
           | {:extra_beams, [String.t()]}
         ]) :: :ok
   def cook(options \\ []) do
     ingredients(Keyword.take(options, [:out_dir, :target]))
-    bundle(Keyword.take(options, [:out_dir, :start_module, :extra_beams]))
+    bundle(Keyword.take(options, [:out_dir, :app, :start_module, :extra_beams]))
   end
 
   @doc """
@@ -46,12 +50,14 @@ defmodule Popcorn do
   """
   @spec bundle([
           {:out_dir, String.t()}
+          | {:app, atom}
           | {:start_module, module}
           | {:extra_beams, [String.t()]}
         ]) :: :ok
   def bundle(options \\ []) do
     default_options = [
       out_dir: Popcorn.Config.get(:out_dir),
+      app: Popcorn.Config.get(:app),
       start_module: nil,
       extra_beams: []
     ]
@@ -60,7 +66,7 @@ defmodule Popcorn do
     ensure_option_present(options, :out_dir, "Output directory")
 
     File.mkdir_p!(options.out_dir)
-    {module, filename, apps} = create_boot_module(options.start_module)
+    {module, filename, apps} = create_boot_module(options.app, options.start_module)
 
     try do
       beams = options.extra_beams ++ bundled_artifacts(apps)
@@ -199,9 +205,30 @@ defmodule Popcorn do
     end
   end
 
-  defp create_boot_module(start_module) do
-    config = Mix.Project.config()
-    app = Keyword.get(config, :app)
+  defp create_boot_module(app, start_module) do
+    module_name = Popcorn.Boot
+
+    app = if app do
+      app
+    else
+      Keyword.get(Mix.Project.config(), :app)
+    end
+
+    if !app do
+      if Mix.Project.umbrella?() do
+        raise CookingError, """
+        Could not determine otp application to cook in umbrella application. \
+        Please provide the `:app` option or configure it by putting \
+        `config :popcorn, app: otp_app_name` in your `config.exs`.
+        """
+      else
+        raise CookingError, """
+        Could not determine otp application to cook. \
+        Please provide the `:app` option or configure it by putting \
+        `config :popcorn, app: otp_app_name` in your `config.exs`.
+        """
+      end
+    end
 
     specs = gather_app_specs([:kernel, :stdlib, app], %{})
 
@@ -210,10 +237,12 @@ defmodule Popcorn do
 
     run =
       if start_module != nil do
+        Logger.info("Creating #{inspect(module_name)} module from #{inspect(start_module)}")
         quote do
           unquote(start_module).start()
         end
       else
+        Logger.info("Creating #{inspect(module_name)} module from application #{inspect(app)}")
         quote do
           case :application.get_supervisor(unquote(app)) do
             :undefined ->
@@ -260,8 +289,6 @@ defmodule Popcorn do
           unquote(run)
         end
       end
-
-    module_name = Popcorn.Boot
 
     {:module, _module_name, binary_content, _term} =
       Module.create(module_name, contents, Macro.Env.location(__ENV__))
